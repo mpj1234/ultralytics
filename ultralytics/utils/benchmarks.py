@@ -37,6 +37,7 @@ Huawei Ascend           | `ascend`                  | yolo26n_ascend_model/
 AMD Xilinx              | `xilinx`                  | yolo26n_xilinx_model/
 ST Edge AI              | `stedgeai`                | yolo26n_stedgeai.onnx
 AXERA                   | `axera`                   | yolo26n_axera_model/
+PostMo M50              | `postmo`                  | yolo26n.pmm
 """
 
 from __future__ import annotations

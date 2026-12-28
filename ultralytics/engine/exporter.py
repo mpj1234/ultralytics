@@ -32,6 +32,7 @@ Huawei Ascend           | `ascend`                  | yolo26n_ascend_model/
 AMD Xilinx              | `xilinx`                  | yolo26n_xilinx_model/
 ST Edge AI              | `stedgeai`                | yolo26n_stedgeai.onnx
 AXERA                   | `axera`                   | yolo26n_axera_model/
+PostMo M50              | `postmo`                  | yolo26n.pmm
 
 Requirements:
     $ pip install "ultralytics[export]"
@@ -74,6 +75,7 @@ Inference:
                          yolo26n_xilinx_model       # AMD Xilinx
                          yolo26n_stedgeai.onnx      # ST Edge AI
                          yolo26n_axera_model        # AXERA
+                         yolo26n.pmm                # PostMo M50
 """
 
 from __future__ import annotations
@@ -356,6 +358,7 @@ def export_formats():
             ["name", "quantize", "opset", "simplify", "data", "fraction"],
             "base",
         ],
+        ["PostMo M50", "postmo", ".pmm", False, False, ["quantize", "data", "opset", "simplify"], "base"],
     ]
     return dict(zip(["Format", "Argument", "Suffix", "CPU", "GPU", "Arguments", "Env"], zip(*x)))
 
@@ -551,13 +554,14 @@ INT8_FORMATS = frozenset(
         "executorch",
         "stedgeai",
         "axera",
+        "postmo",
     }
 )
 # INT8 weights + 16-bit activations (FP16; INT16 on LiteRT)
 W8A16_FORMATS = frozenset({"coreml", "coreai", "litert", "qnn"})
 W8A32_FORMATS = frozenset({"litert"})  # INT8 weights + FP32 activations (dynamic/weight-only INT8, no calibration)
 FP32_UNSUPPORTED_FORMATS = frozenset(
-    {"edgetpu", "imx", "rknn", "rdk", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx", "nxp", "axera"}
+    {"edgetpu", "imx", "rknn", "rdk", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx", "nxp", "axera", "postmo"}
 )
 # (label, supporting formats) per quantize precision, used to list valid options in errors. 32/None (FP32) is universal except FP32_UNSUPPORTED_FORMATS.
 QUANTIZE_PRECISIONS = (
@@ -681,6 +685,7 @@ class Exporter:
         export_xilinx: Export model to AMD Xilinx Vitis AI format.
         export_stedgeai: Export model to ST Edge AI ONNX format.
         export_axera: Export model to AXERA format.
+        export_postmo: Export model to PostMo M50 format.
 
     Examples:
         Export a YOLO26 model to TorchScript format
@@ -789,6 +794,7 @@ class Exporter:
             "nxp",
             "rdk",
             "axera",
+            "postmo",
         }:
             self.args.quantize = "w8a16" if fmt == "qnn" else 8
             LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
@@ -1237,7 +1243,7 @@ class Exporter:
         if self.args.format == "axelera" and n < 100:
             LOGGER.warning(f"{prefix} >100 images required for Axelera calibration, found {n} images.")
         # Core AI reads 64 batches whatever the dataset size, and Hailo warns against its own 1,024 minimum
-        elif self.args.format not in {"axelera", "coreai", "hailo"} and n < 300:
+        elif self.args.format not in {"axelera", "coreai", "hailo", "postmo"} and n < 300:
             LOGGER.warning(f"{prefix} >300 images recommended for INT8 calibration, found {n} images.")
         # A seeded shuffle keeps INT8 exports reproducible. Full batches only, repeating images to fill one batch when
         # fewer than `batch`: static graphs and TensorRT calibrators need it
@@ -1794,6 +1800,17 @@ class Exporter:
                 metadata=self.metadata,
                 prefix=prefix,
             )
+
+    @try_export
+    def export_postmo(self, prefix=colorstr("PostMo M50:")):  # noqa: B008
+        """Export a static RGB NCHW model for the PostMo M50 IPU."""
+        from ultralytics.utils.export.postmo import torch2postmo
+
+        if self.im.shape[1] != 3:
+            raise ValueError("PostMo M50 requires three RGB input channels.")
+        # PostMo Quant calibrates with one example input.
+        image = next(iter(self.get_int8_calibration_dataloader(prefix)))["img"].float() / 255
+        return torch2postmo(self.model, image.to(self.device), self.file.with_suffix(".pmm"), self.metadata)
 
     @try_export
     def export_rdk(self, prefix=colorstr("RDK:")):  # noqa: B008

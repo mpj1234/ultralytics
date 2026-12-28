@@ -182,8 +182,22 @@ Not every export format supports every precision. Explicit `quantize` requests e
 | AMD Xilinx      | ❌                | ❌                | ✅ auto    | ❌                | AMD Xilinx export requires Vitis AI INT8 (`VINT8`); it is auto-enabled when unset.                                                                                                                                                                      |
 | ST Edge AI      | ✅                | ❌                | ✅         | ❌                | INT8 quantizes the whole graph in the ONNX Runtime QDQ format; box and keypoint outputs are normalized to `[0, 1]` so the head quantizes too.                                                                                                           |
 | AXERA           | ❌                | ✅ AX8860 (BF16)  | ✅ auto    | ❌                | INT8 by default; `quantize=16` builds BF16 weights and activations, on the AX8860 only.                                                                                                                                                                 |
+| PostMo M50      | ❌                | ❌                | ✅ auto    | ❌                | W8A8 quantization uses one calibration image. The compiled model accepts a normalized FP16 RGB tensor in NCHW order.                                                                                                                                    |
 
 For INT8 and W8A16 exports that quantize activations, provide representative calibration data with `data`, such as `data="coco8.yaml"`, unless the target integration documents a default or auto-enabled behavior. Core ML and MNN INT8, Core ML and Core AI W8A16, and LiteRT `"w8a32"` (dynamic INT8) need no calibration data.
+
+### PostMo M50
+
+Use [PostMo Quant and PostMo Compiler](https://developer.houmoai.com/) from the M50 SDK 1.7 on Linux x86-64 to export a single `.pmm` file. Install the matching PostMo Runtime and driver on the inference host. The model takes one RGB image at a fixed resolution. Ultralytics handles resizing and normalization on the host, so no YUV conversion is needed.
+
+```python
+from ultralytics import YOLO
+
+path = YOLO("yolo26n.pt").export(format="postmo", data="coco8.yaml", imgsz=640, nms=False, max_det=300)
+results = YOLO(path).predict("bus.jpg", device="m50:0")
+```
+
+The default device is the first M50. When passing tensors directly, use RGB values in `[0, 1]` with shape `(1, 3, height, width)`.
 
 ### Quantization-Aware Training
 

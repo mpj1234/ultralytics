@@ -653,6 +653,19 @@ def test_export_stedgeai(isolated_model):
     YOLO(file)(SOURCE, imgsz=32)  # exported model inference
 
 
+@pytest.mark.slow
+def test_export_postmo(isolated_model):
+    """Export YOLO to a single RGB tensor input and run the PMM on an M50."""
+    runtime = pytest.importorskip("tcim_lite.runtime")
+    pytest.importorskip("tcim")
+    pytest.importorskip("postmo_quant")
+    if not runtime.get_device_num("Xh2HalBackend"):
+        pytest.skip("PostMo M50 device required")
+    model = YOLO(YOLO(isolated_model).export(format="postmo", data="coco8.yaml"))
+    result = model(SOURCE, device="m50:0")[0]
+    assert "bus" in [result.names[int(c)] for c in result.boxes.cls]
+
+
 @pytest.mark.parametrize("env", [k for k, v in EXPORT_ENVS.items() if k != "base" or v["smoke"]])
 def test_export_env_has_smoke(env):
     """Ensure every non-base export environment declares a build-time smoke export."""
